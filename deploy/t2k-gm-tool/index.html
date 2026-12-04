@@ -283,6 +283,17 @@
     #setup-import-summary[hidden] { display: none; }
     .travel-controls { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
     .travel-controls strong { font: 15px var(--serif); }
+    .page-header { border-bottom: 1px solid var(--line); background: #e2e7df; box-shadow: 0 2px 0 #aeb8ac; }
+    .day-loop { width: min(1420px, 100%); margin: 0 auto; padding: 0 18px; }
+    .day-loop-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; padding: 12px 16px; }
+    .day-loop-head h2 { margin: 0; font: 700 18px var(--serif); }
+    .day-loop-list { display: flex; flex-wrap: wrap; gap: 5px; list-style: none; margin: 0; padding: 0 16px 12px; }
+    .day-loop-step button { padding: 7px 9px; border: 1px solid var(--line); color: var(--ink); background: #f7f8f3; font: 10px var(--mono); cursor: pointer; }
+    .day-loop-step button[aria-current="step"] { border-color: var(--forest); color: #fff; background: var(--forest); }
+    .day-loop-body { padding: 12px 16px; border-top: 1px solid var(--line); }
+    .day-loop-body h3 { margin: 0 0 4px; font-size: 13px; }
+    .day-loop-body p { margin: 0 0 10px; font-size: 12px; line-height: 1.5; }
+    .day-loop-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .stepper { display: flex; align-items: center; gap: 6px; }
     .stepper output { min-width: 80px; text-align: center; font: 11px var(--mono); }
     .supply-line { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 13px 0; border-bottom: 1px solid #e8ece5; }
@@ -1058,7 +1069,8 @@
     </aside>
 
     <main>
-      <header class="topbar">
+      <header class="page-header">
+        <div class="topbar">
         <div class="crumb"><span id="top-campaign-name">The Long Road</span><b>/</b><span id="crumb-view">Situation</span><small id="dashboard-data-mode">LOCAL SAMPLE</small></div>
         <div class="top-actions">
           <label class="runtime-campaign-control"><span>Runtime campaign</span><select id="runtime-campaign-select" disabled><option value="">Loading campaigns</option></select></label>
@@ -1074,6 +1086,17 @@
           <button class="button button-primary" data-action="open-note"><span aria-hidden="true">+</span> Log entry</button>
           <button class="button" type="button" data-auth-logout>Sign out</button>
         </div>
+        </div>
+        <section class="day-loop" id="day-loop-nav" aria-labelledby="dayloop-title">
+          <div class="day-loop-head"><h2 id="dayloop-title" tabindex="-1">Game day loop</h2><strong id="dayloop-shift-title"></strong><span class="heading-tag" id="dayloop-progress"></span></div>
+          <nav aria-label="Game day phases"><ol class="day-loop-list" id="day-loop-list"></ol></nav>
+          <div class="day-loop-body">
+            <h3 id="dayloop-phase-title"></h3><p id="dayloop-phase-text"></p>
+            <div class="day-loop-actions" id="dayloop-actions"></div>
+            <p class="inline-hint">The GM handles one-hour stretches during character task events. Phase progress is browser-only and not backed up; advancing six hours uses the existing GM-defined midday ration bookkeeping.</p>
+            <p class="feedback" id="dayloop-storage-status" role="status" aria-live="polite"></p>
+          </div>
+        </section>
       </header>
 
       <div class="content">
@@ -1267,11 +1290,12 @@
                     <label class="field" id="weather-custom-field" for="weather-custom-label" hidden><span class="eyebrow">GM-defined condition</span><input id="weather-custom-label" maxlength="80" placeholder="Describe the condition"></label>
                     <div class="weather-effects" role="note"><span class="eyebrow">Fourth Edition effects / reference</span><p id="weather-effects-copy"></p><span class="inline-hint">T2K Referee Aid, Strategic Play; Player's Manual p. 139. Effects remain GM-adjudicated.</span></div>
                     <div class="weather-roll-control">
-                      <span class="inline-hint">At shift start, record the physical d6 and select the symbol shown in the Referee Aid. The aid does not map symbols to numeric faces.</span>
+                      <span class="inline-hint">At shift start, roll a d6 (physical, or "Roll d6 for me"). GM-supplied mapping: 1 worsens the weather, 6 improves it; 2–5 leaves it unchanged (Player's Manual p. 139, GM-confirmed).</span>
                       <div class="weather-roll-inputs">
                         <label class="field" for="weather-d6-result"><span class="eyebrow">D6 result</span><input id="weather-d6-result" type="number" min="1" max="6" step="1" inputmode="numeric" required></label>
-                        <label class="field" for="weather-roll-outcome"><span class="eyebrow">Weather symbol</span><select id="weather-roll-outcome" required><option value="">Select outcome</option><option value="improves">Weather improves</option><option value="worsens">Weather worsens</option><option value="holds">No change</option></select></label>
+                        <label class="field" for="weather-roll-outcome"><span class="eyebrow">Weather outcome</span><select id="weather-roll-outcome" disabled><option value="">Enter a d6 result</option><option value="improves">Weather improves</option><option value="worsens">Weather worsens</option><option value="holds">No change</option></select></label>
                       </div>
+                      <button class="button" id="roll-weather-d6" type="button">Roll d6 for me</button>
                       <button class="button" id="roll-weather" type="button" disabled>Record weather roll</button>
                       <p class="feedback" id="weather-roll-status" role="status" aria-live="polite">Select a runtime campaign.</p>
                     </div>
@@ -2388,8 +2412,8 @@ Military rank || optional</textarea><span class="row-description">One field per 
         const forcedCloudy = (state.weatherCloudyShiftsRemaining || 0) > 0;
         const alreadyRolled = state.weatherLastRollShift === shiftKey;
         const recordedRoll = Number(weatherD6Result.value);
-        const validRollInput = Number.isSafeInteger(recordedRoll) && recordedRoll >= 1 && recordedRoll <= 6
-          && ["improves", "worsens", "holds"].includes(weatherRollOutcome.value);
+        const validRollInput = Number.isSafeInteger(recordedRoll) && recordedRoll >= 1 && recordedRoll <= 6;
+        weatherRollOutcome.value = validRollInput ? FieldbookWeatherRules.weatherOutcomeForRoll(recordedRoll) : "";
         const savedCondition = weatherStateSelect.value === "GM-defined" ? weatherCustomLabel.value.trim() : weatherStateSelect.value;
         const conditionSaved = savedCondition === state.weather;
         weatherRollButton.disabled = !hasRuntime || !official || !conditionSaved || forcedCloudy || alreadyRolled || !validRollInput;
@@ -2400,9 +2424,120 @@ Military rank || optional</textarea><span class="row-description">One field per 
         else if (!conditionSaved) weatherRollStatus.textContent = "Save the current weather condition before recording a roll.";
         else if (forcedCloudy) weatherRollStatus.textContent = "Cloudy is required for one full shift before the next weather roll.";
         else if (alreadyRolled) weatherRollStatus.textContent = "Weather is already rolled for this shift.";
-        else if (!validRollInput) weatherRollStatus.textContent = "Enter the physical d6 result and select its weather symbol.";
+        else if (!validRollInput) weatherRollStatus.textContent = "Enter the d6 result or use Roll d6 for me.";
         else weatherRollStatus.textContent = "Ready to record this shift's weather result.";
       }
+      const DAY_LOOP_STORAGE_KEY = "fieldbook.dayLoop.v2";
+      const DAY_LOOP_PHASES = [
+        { title: "Start or review the day", label: "Start", view: "situation", text: "Review the situation, party, weather and plans at the start of the day or shift.", buttons: [{ label: "Situation", view: "situation" }, { label: "Personnel", view: "roster" }, { label: "COMMS", view: "comms" }] },
+        { title: "Review weather", label: "Weather", view: "movement", text: "Review conditions and use the weather log when the GM decides a rules shift requires a roll. The existing weather control tracks its own shift limits.", buttons: [{ label: "Weather log", view: "movement", viewTarget: "weather-title" }] },
+        { title: "Choose character tasks", label: "Tasks", view: "roster", text: "Choose each character's activity for the shift. The GM handles one-hour stretches during character task events and records assignments in the journal; no tasks or rules are applied automatically.", buttons: [{ label: "Personnel", view: "roster" }, { label: "Inventories", view: "inventory" }, { label: "Log assignments", action: "open-note" }] },
+        { title: "Plan travel or stay", label: "Travel", view: "movement", text: "If travelling, review the route and GM-managed progress. If stationary, continue with the chosen activities. The route estimate is planning guidance, not travel resolution.", buttons: [{ label: "Movement", view: "movement" }, { label: "Edit route", action: "dayloop-open-route" }] },
+        { title: "Handle events or encounters", label: "Events", view: "conflicts", text: "The GM decides whether an event or encounter occurs and how to resolve it. Record the outcome; the checklist does not generate encounters. The battle resolver does not save results automatically.", buttons: [{ label: "Roll tables", action: "open-roll-tables", rollContext: "conflicts" }, { label: "Conflicts", view: "conflicts" }, { label: "Battle resolver", action: "dayloop-open-combat" }, { label: "Log event", action: "open-note" }] },
+        { title: "Resolve activities", label: "Resolve", view: "roster", text: "Resolve the chosen activities using verified rules or GM adjudication, then record rolls and outcomes in the journal.", buttons: [{ label: "Roll tables", action: "open-roll-tables", rollContext: "personnel" }, { label: "Log outcomes", action: "open-note" }, { label: "Personnel", view: "roster" }] },
+        { title: "Update the campaign", label: "Update", view: "movement", text: "Record route progress, position, supplies, injuries and other consequences as appropriate. Changes and player publication remain explicit GM actions.", buttons: [{ label: "Movement and supplies", view: "movement" }, { label: "Player map", view: "publication" }, { label: "Player report", view: "situation", viewTarget: "gm-report-title" }, { label: "Inventories", view: "inventory" }, { label: "Conditions", view: "conditions" }, { label: "COMMS", view: "comms" }, { label: "Journal", view: "journal" }] },
+        { title: "Review end of day", label: "Day end", view: "inventory", text: "When the GM ends the day, review food, water and sleep for each character and record the results. These checks are GM-managed.", buttons: [{ label: "Shared supplies", view: "movement", viewTarget: "supply-title" }, { label: "Inventories", view: "inventory" }, { label: "Conditions", view: "conditions" }, { label: "Log review", action: "open-note" }] },
+        { title: "Advance the shift", label: "Advance", view: "movement", text: "Advance the campaign clock six hours when ready. The existing GM-defined shared ration deduction runs at midday; food, water and sleep are not otherwise resolved here.", advance: true }
+      ];
+      let dayLoopStorageWarning = "";
+      let dayLoopStorageWritable = true;
+      function readDayLoopProgress() {
+        try {
+          const current = localStorage.getItem(DAY_LOOP_STORAGE_KEY);
+          if (current !== null) {
+            const entries = JSON.parse(current);
+            if (!Array.isArray(entries)) throw new Error("Invalid checklist data");
+            return entries;
+          }
+          const previous = JSON.parse(localStorage.getItem("fieldbook.dayLoop.v1") || "null");
+          const oldSteps = [0, 1, 2, 3, 3, 4, 6, 7];
+          return previous && Number.isInteger(previous.step) && oldSteps[previous.step] !== undefined
+            ? [{ ...previous, step: oldSteps[previous.step] }] : [];
+        } catch {
+          dayLoopStorageWritable = false;
+          dayLoopStorageWarning = "Checklist storage is unavailable or invalid; progress will only last in this page.";
+          return [];
+        }
+      }
+      let dayLoopProgress = readDayLoopProgress();
+      let dayLoopRenderedOwner = null;
+      function currentDayLoop() {
+        const owner = state.runtimeCampaignId || "local";
+        const shift = `${state.date}T${state.time || "00:00"}`;
+        const saved = dayLoopProgress.find((entry) => entry && entry.owner === owner && entry.shift === shift);
+        const step = saved ? saved.step : 0;
+        return { step: Number.isInteger(step) && step >= 0 && step < DAY_LOOP_PHASES.length ? step : 0 };
+      }
+      function setDayLoopProgress(step) {
+        const owner = state.runtimeCampaignId || "local";
+        const shift = `${state.date}T${state.time || "00:00"}`;
+        dayLoopProgress = dayLoopProgress.filter((entry) => entry && entry.owner !== owner);
+        dayLoopProgress.push({ owner, shift, step });
+        if (dayLoopStorageWritable) {
+          try {
+            localStorage.setItem(DAY_LOOP_STORAGE_KEY, JSON.stringify(dayLoopProgress));
+            dayLoopStorageWarning = "";
+          } catch {
+            dayLoopStorageWarning = "Checklist storage is unavailable; progress will only last in this page.";
+          }
+        }
+        renderDayLoop();
+        setView(DAY_LOOP_PHASES[step].view);
+        document.querySelector('#day-loop-list button[aria-current="step"]').focus();
+      }
+      function renderDayLoop() {
+        const list = document.getElementById("day-loop-list");
+        if (!list) return;
+        const { step: current } = currentDayLoop();
+        const phase = DAY_LOOP_PHASES[current];
+        document.getElementById("dayloop-shift-title").textContent = `${dateLabel(state.date)} ${state.time || "00:00"} / Day ${state.day}`;
+        document.getElementById("dayloop-progress").textContent = `PHASE ${current + 1} OF ${DAY_LOOP_PHASES.length}`;
+        document.getElementById("dayloop-storage-status").textContent = dayLoopStorageWarning;
+        const owner = state.runtimeCampaignId || "local";
+        if (owner !== dayLoopRenderedOwner) {
+          dayLoopRenderedOwner = owner;
+          setView(phase.view);
+        }
+        list.replaceChildren(...DAY_LOOP_PHASES.map((phase, index) => {
+          const item = document.createElement("li");
+          item.className = "day-loop-step";
+          const button = document.createElement("button");
+          button.type = "button";
+          button.dataset.loop = "select";
+          button.dataset.index = String(index);
+          button.textContent = `${index + 1}. ${phase.label}`;
+          if (index === current) button.setAttribute("aria-current", "step");
+          item.append(button);
+          return item;
+        }));
+        document.getElementById("dayloop-phase-title").textContent = phase.title;
+        document.getElementById("dayloop-phase-text").textContent = phase.text;
+        const actions = document.getElementById("dayloop-actions");
+        actions.replaceChildren();
+        const addButton = (label, attributes, className = "button") => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = className;
+          button.textContent = label;
+          Object.entries(attributes).forEach(([key, value]) => { button.dataset[key] = value; });
+          actions.append(button);
+        };
+        for (const { label, ...attributes } of phase.buttons || []) addButton(label, attributes);
+        if (phase.advance) addButton("Advance campaign clock 6 hours", { action: "advance-time", loopAdvance: "true" }, "button button-primary");
+        else addButton("Next phase", { loop: "next" }, "button button-primary");
+        if (current > 0) addButton("Previous phase", { loop: "back" });
+      }
+      document.getElementById("day-loop-nav").addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-loop]");
+        if (!button) return;
+        const { step } = currentDayLoop();
+        if (button.dataset.loop === "select") {
+          const index = Number(button.dataset.index);
+          if (Number.isInteger(index) && index >= 0 && index < DAY_LOOP_PHASES.length) setDayLoopProgress(index);
+        } else if (button.dataset.loop === "next" || button.dataset.loop === "back") {
+          setDayLoopProgress(button.dataset.loop === "next" ? Math.min(DAY_LOOP_PHASES.length - 1, step + 1) : Math.max(0, step - 1));
+        }
+      });
       function render() {
         const formattedDate = `${dateLabel(state.date)} / ${state.time || "00:00"}`;
         document.getElementById("active-campaign-name").textContent = state.campaignName || "The Long Road";
@@ -2434,6 +2569,7 @@ Military rank || optional</textarea><span class="row-description">One field per 
         renderPeople();
         renderConflicts();
         renderNotes();
+        renderDayLoop();
         if (runtimeDataLoaded) renderRuntimeRouteMap();
         else {
           document.getElementById("runtime-route-map").hidden = true;
@@ -3644,20 +3780,26 @@ Military rank || optional</textarea><span class="row-description">One field per 
 
       const combatResolverDialog = document.getElementById("combat-resolver-dialog");
       const combatResolverFrame = document.getElementById("combat-resolver-frame");
-      document.getElementById("conflict-battle-link").addEventListener("click", () => {
+      let combatResolverTrigger = null;
+      function openCombatResolver(trigger) {
         const campaignId = runtimeDataLoaded ? state.runtimeCampaignId : null;
-        if (!campaignId || combatResolverDialog.open) return;
+        if (!campaignId) { showToast("Select a runtime campaign first."); return; }
+        if (combatResolverDialog.open) return;
+        combatResolverTrigger = trigger;
         document.getElementById("combat-resolver-campaign").textContent =
           runtimeCampaignSelect.selectedOptions[0]?.textContent || campaignId;
         combatResolverFrame.src = `combat.html?campaign=${encodeURIComponent(campaignId)}&embedded=1`;
         combatResolverDialog.showModal();
-      });
+      }
+      document.getElementById("conflict-battle-link").addEventListener("click", (event) => openCombatResolver(event.currentTarget));
       function closeCombatResolver() { combatResolverDialog.close(); }
       document.getElementById("close-combat-resolver").addEventListener("click", closeCombatResolver);
       document.getElementById("cancel-combat-resolver").addEventListener("click", closeCombatResolver);
       combatResolverDialog.addEventListener("close", () => {
         combatResolverFrame.removeAttribute("src");
-        document.getElementById("conflict-battle-link").focus();
+        if (combatResolverTrigger?.isConnected) combatResolverTrigger.focus();
+        else document.getElementById("dayloop-title").focus();
+        combatResolverTrigger = null;
       });
       // Escape in the embedded document does not bubble to the parent dialog.
       window.addEventListener("message", (event) => {
@@ -4326,6 +4468,12 @@ Military rank || optional</textarea><span class="row-description">One field per 
           button.disabled = false;
         }
       });
+      const usersEntryUrl = new URL(window.location.href);
+      if (usersEntryUrl.searchParams.get("open") === "users") {
+        usersEntryUrl.searchParams.delete("open");
+        window.history.replaceState(null, "", usersEntryUrl);
+        document.getElementById("open-users-dialog").click();
+      }
 
       async function refreshPlayerSeedRoster(campaignId) {
         playerSeedRosterList.textContent = "Loading assigned players…";
@@ -4427,10 +4575,19 @@ Military rank || optional</textarea><span class="row-description">One field per 
       document.addEventListener("click", async (event) => {
         const button = event.target.closest("button");
         if (!button) return;
-        if (button.dataset.view) { setView(button.dataset.view); return; }
+        if (button.dataset.view) {
+          setView(button.dataset.view);
+          if (button.dataset.viewTarget) document.getElementById(button.dataset.viewTarget)?.scrollIntoView({ block: "start" });
+          return;
+        }
         const action = button.dataset.action;
         if (!action) return;
         if (action === "open-note") document.getElementById("note-dialog").showModal();
+        if (action === "dayloop-open-combat") openCombatResolver(button);
+        if (action === "dayloop-open-route") {
+          if (!runtimeDataLoaded || !routeLocations().length) showToast("Select a runtime campaign with locations first.");
+          else if (!document.getElementById("route-editor-dialog").open) openRouteEditor();
+        }
         if (action === "close-note") document.getElementById("note-dialog").close();
         if (action === "open-person") {
           if (state.runtimeCampaignId) {
@@ -4549,7 +4706,11 @@ Military rank || optional</textarea><span class="row-description">One field per 
               const campaignId = state.runtimeCampaignId;
               const { runtime } = await campaignApiRequest(`/api/campaigns/${encodeURIComponent(campaignId)}/advance-time`, { method: "POST",
                 headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expectedRevision: state.runtimeRevision }) });
-              if (runtimeCampaignSelect.value === campaignId) { applyRuntimeSnapshot(runtime); showToast("Time advanced six hours; daily rations processed at midday."); }
+              if (runtimeCampaignSelect.value === campaignId) {
+                applyRuntimeSnapshot(runtime);
+                if (button.dataset.loopAdvance) setView(DAY_LOOP_PHASES[currentDayLoop().step].view);
+                showToast("Time advanced six hours; daily rations processed at midday.");
+              }
             } else {
               const current = { gameDate: state.date, gameTime: state.time || "00:00", dayNumber: state.day };
               const next = FieldbookClock.advanceSixHours(current); const midday = FieldbookClock.middayForAdvance(current);
@@ -4557,7 +4718,9 @@ Military rank || optional</textarea><span class="row-description">One field per 
               if (midday && !used.has(midday)) { state.rations = Math.max(0, state.rations - 1); used.add(midday); }
               state.date = next.gameDate; state.time = next.gameTime; state.day = next.dayNumber; state.dailySupplyDates = [...used];
               state.notes.unshift({ id: nextId(state.notes), title: `Time advanced to ${next.gameDate} ${next.gameTime}`, body: "GM-defined daily ration schedule at midday.", date: next.gameDate, kind: "Clock" });
-              persist(); render(); showToast("Local sample advanced six hours; daily rations at midday.");
+              persist(); render();
+              if (button.dataset.loopAdvance) setView(DAY_LOOP_PHASES[currentDayLoop().step].view);
+              showToast("Local sample advanced six hours; daily rations at midday.");
             }
           } catch (error) { showToast(`Time not advanced: ${error.message}`); }
           finally { controls.forEach((control) => { control.disabled = false; }); }
@@ -4713,8 +4876,19 @@ Military rank || optional</textarea><span class="row-description">One field per 
         updateWeatherRollAvailability();
       });
       weatherCustomLabel.addEventListener("input", updateWeatherRollAvailability);
+      document.getElementById("roll-weather-d6").addEventListener("click", () => {
+        if (!globalThis.crypto?.getRandomValues) {
+          weatherRollStatus.className = "feedback error";
+          weatherRollStatus.textContent = "Secure browser randomness is unavailable; enter a physical d6 result.";
+          return;
+        }
+        const buffer = new Uint32Array(1);
+        let value;
+        do { globalThis.crypto.getRandomValues(buffer); value = buffer[0]; } while (value >= 4294967292);
+        weatherD6Result.value = String((value % 6) + 1);
+        updateWeatherRollAvailability();
+      });
       weatherD6Result.addEventListener("input", updateWeatherRollAvailability);
-      weatherRollOutcome.addEventListener("change", updateWeatherRollAvailability);
       weatherForm.addEventListener("submit", async (event) => {
         event.preventDefault();
         const weather = weatherStateSelect.value === "GM-defined" ? weatherCustomLabel.value.trim() : weatherStateSelect.value;
@@ -4729,15 +4903,14 @@ Military rank || optional</textarea><span class="row-description">One field per 
         const campaignId = state.runtimeCampaignId;
         if (weatherRollButton.disabled || !campaignId) return;
         const roll = Number(weatherD6Result.value);
-        const outcome = weatherRollOutcome.value;
         weatherRollButton.disabled = true;
         weatherRollStatus.className = "feedback";
-        weatherRollStatus.textContent = "Recording the d6 result and weather symbol.";
+        weatherRollStatus.textContent = "Recording the d6 result and weather outcome.";
         try {
           const result = await campaignApiRequest(`/api/campaigns/${encodeURIComponent(campaignId)}/weather-roll`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ expectedRevision: state.runtimeRevision, roll, outcome })
+            body: JSON.stringify({ expectedRevision: state.runtimeRevision, roll })
           });
           if (state.runtimeCampaignId !== campaignId) return;
           weatherD6Result.value = "";
